@@ -161,8 +161,7 @@ export default function WorkspaceSettings() {
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (!inviteEmail.trim()) return;
-              inviteMutation.mutate({ email: inviteEmail.trim(), role: inviteRole });
+              inviteMutation.mutate({ email: inviteEmail.trim() || undefined, role: inviteRole });
             }}
             className="space-y-3 pb-6 border-b border-surface-container"
           >
@@ -170,8 +169,7 @@ export default function WorkspaceSettings() {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <input
                 type="email"
-                required
-                placeholder="colleague@company.com"
+                placeholder="colleague@company.com (or leave empty for shareable link)"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 className="h-9 rounded-lg border border-outline-variant/40 bg-white px-3 text-body-sm text-on-surface outline-none focus:border-primary focus:ring-1 focus:ring-primary transition-all"

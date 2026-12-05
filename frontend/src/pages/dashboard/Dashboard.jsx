@@ -61,7 +61,11 @@ export default function Dashboard() {
     e.preventDefault();
     if (!inviteTokenInput.trim()) return;
     setIsJoining(true);
-    acceptInviteMutation.mutate(inviteTokenInput.trim(), {
+    let token = inviteTokenInput.trim();
+    if (token.includes("token=")) {
+      token = token.split("token=")[1].split("&")[0].trim();
+    }
+    acceptInviteMutation.mutate(token, {
       onSettled: () => setIsJoining(false)
     });
   };

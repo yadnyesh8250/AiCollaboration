@@ -4,7 +4,8 @@ import {
   listChannels,
   getChannel,
   updateChannel,
-  deleteChannel
+  deleteChannel,
+  getOrCreateDMChannel
 } from "../controllers/channel.controller.js";
 import {
   addChannelMember,
@@ -22,6 +23,7 @@ router.use(protect);
 // Nested under /api/workspaces/:workspaceId/channels
 router.post("/", requireWorkspaceRole(["OWNER", "ADMIN", "MEMBER"]), createChannel);
 router.get("/", requireWorkspaceRole(["OWNER", "ADMIN", "MEMBER", "VIEWER"]), listChannels);
+router.post("/direct", requireWorkspaceRole(["OWNER", "ADMIN", "MEMBER"]), getOrCreateDMChannel);
 
 // Nested messages
 router.use("/:channelId/messages", messageRoutes);

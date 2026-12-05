@@ -7,39 +7,47 @@ import aCollabLogo from "../../assets/logo.png";
 export default function InvitationAcceptance() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const token = searchParams.get("token") || "";
+  const rawToken = searchParams.get("token") || "";
   const { user } = useAuthStore();
 
   const [isLoading, setIsLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [successMsg, setSuccessMsg] = useState("");
 
+  const cleanToken = rawToken.includes("token=") 
+    ? rawToken.split("token=")[1].split("&")[0].trim() 
+    : rawToken.trim();
+
   useEffect(() => {
-    if (!token) {
+    if (!cleanToken) {
       setErrorMsg("Invalid or missing invitation token. Please verify your link.");
     }
-  }, [token]);
+  }, [cleanToken]);
 
   const handleAccept = async () => {
-    if (!token) return;
+    if (!cleanToken) return;
     setIsLoading(true);
     setErrorMsg("");
     setSuccessMsg("");
     try {
-      const res = await api.post("/invites/accept", { token });
+      const res = await api.post("/invites/accept", { token: cleanToken });
       setSuccessMsg(res.data.message || "Successfully joined the workspace!");
       setTimeout(() => {
-        navigate("/");
-      }, 1500);
+        if (res.data.workspaceId) {
+          navigate(`/workspaces/${res.data.workspaceId}`);
+        } else {
+          navigate("/dashboard");
+        }
+      }, 1200);
     } catch (err) {
-      setErrorMsg(err.response?.data?.message || "Failed to accept the invitation. Make sure your logged-in email matches the invite target.");
+      setErrorMsg(err.response?.data?.message || "Failed to accept the invitation. Please verify the link.");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleDecline = () => {
-    navigate("/");
+    navigate("/dashboard");
   };
 
   return (
@@ -50,7 +58,7 @@ export default function InvitationAcceptance() {
           Workspace Invitation
         </h3>
         <p className="text-[11px] text-zinc-400 font-medium">
-          You have been invited to join a collaboration space
+          You have been invited to join an A-Collab workspace
         </p>
       </div>
 
@@ -74,10 +82,10 @@ export default function InvitationAcceptance() {
           </p>
           <div className="space-y-1">
             <p className="text-xs text-zinc-650 font-semibold leading-relaxed">
-              Target Email: <span className="text-zinc-900 font-mono">{user?.email || "Guest Email"}</span>
+              Signed-in as: <span className="text-zinc-900 font-mono">{user?.email || "Authenticated User"}</span>
             </p>
             <p className="text-[10px] text-zinc-400 font-medium leading-relaxed select-none">
-              To join, accept this invitation. Your currently signed-in email address must match the target recipient email of the invite.
+              Click below to join this workspace. You will immediately get access to channels, tasks, and documents.
             </p>
           </div>
         </div>
@@ -86,13 +94,13 @@ export default function InvitationAcceptance() {
         <div className="space-y-2">
           <button
             onClick={handleAccept}
-            disabled={isLoading || !token}
+            disabled={isLoading || !cleanToken}
             className="flex w-full h-9.5 items-center justify-center rounded-lg bg-primary text-xs font-bold text-white hover:bg-primary-dark transition-colors duration-150 disabled:pointer-events-none disabled:opacity-50 cursor-pointer shadow-sm"
           >
             {isLoading ? (
               <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
             ) : (
-              "Accept Invitation"
+              "Accept Invitation & Enter Workspace"
             )}
           </button>
 

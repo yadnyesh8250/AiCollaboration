@@ -1,0 +1,231 @@
+{
+  "info": {
+    "_postman_id": "a-collab-adbms-collection-v1",
+    "name": "A-Collab — Advanced DBMS & PL/SQL Demonstration",
+    "description": "Postman Collection for University Advanced DBMS project examination. Covers MySQL 8 Stored Procedures, Stored Functions, Database Triggers, Reporting Views, Window Functions, Common Table Expressions (CTEs), and Query Execution Plans.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5001/api",
+      "type": "string"
+    },
+    {
+      "key": "workspaceId",
+      "value": "c742e466-cbf0-472e-ac95-63bf1f6bb7bc",
+      "type": "string"
+    },
+    {
+      "key": "messageId",
+      "value": "15a49d92-7168-4792-8c3c-65aa8c8164c5",
+      "type": "string"
+    },
+    {
+      "key": "taskId",
+      "value": "f8ba769c-8f06-4639-b0c6-f4a752dcb891",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Database Catalog & Schema Overview",
+      "item": [
+        {
+          "name": "GET Live ADBMS Catalog (Procedures, Functions, Triggers, Views)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/overview",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "overview"]
+            },
+            "description": "Retrieves the complete live catalog from MySQL information_schema displaying all 4 views, 7 routines, and 2 triggers deployed in collabai database."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Stored Procedures (PL-SQL / Routines)",
+      "item": [
+        {
+          "name": "POST sp_create_task_from_message (Atomic Conversion & Audit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"workspaceId\": \"{{workspaceId}}\",\n  \"messageId\": \"{{messageId}}\",\n  \"title\": \"Urgent Backend Optimization from Postman\",\n  \"description\": \"Demonstrating sp_create_task_from_message execution with OUT parameters and audit logging.\",\n  \"priority\": \"URGENT\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/adbms/procedures/create-task-from-message",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "procedures", "create-task-from-message"]
+            },
+            "description": "Executes MySQL stored procedure sp_create_task_from_message. Validates that the message belongs to the workspace, enforces idempotency, links sourceMessageId, and writes to TaskActivity."
+          }
+        },
+        {
+          "name": "POST sp_assign_task (Workspace Member Validation)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{taskId}}\",\n  \"assignedTo\": \"7754671f-17e6-40c8-a440-27a8108f7c7e\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/adbms/procedures/assign-task",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "procedures", "assign-task"]
+            },
+            "description": "Executes stored procedure sp_assign_task. Validates that the assignedTo user is an active workspace member before updating."
+          }
+        },
+        {
+          "name": "POST sp_change_task_status (Trigger & Status Audit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"taskId\": \"{{taskId}}\",\n  \"newStatus\": \"DONE\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/adbms/procedures/change-task-status",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "procedures", "change-task-status"]
+            },
+            "description": "Executes sp_change_task_status. Validates enum transitions, activates BEFORE UPDATE trigger trg_task_completed_timestamp to auto-set completedAt, and generates an audit log."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Stored Functions (Deterministic Calculations)",
+      "item": [
+        {
+          "name": "GET Compute fn_project_completion & fn_open_task_count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/functions/calculate?workspaceId={{workspaceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "functions", "calculate"],
+              "query": [
+                {
+                  "key": "workspaceId",
+                  "value": "{{workspaceId}}"
+                }
+              ]
+            },
+            "description": "Calls MySQL Stored Functions fn_project_completion() and fn_open_task_count() to compute mathematical metrics on the database engine."
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Reporting Views",
+      "item": [
+        {
+          "name": "GET vw_workspace_task_summary (Aggregated Metrics)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/views/task-summary?workspaceId={{workspaceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "views", "task-summary"],
+              "query": [
+                {
+                  "key": "workspaceId",
+                  "value": "{{workspaceId}}"
+                }
+              ]
+            },
+            "description": "Queries view vw_workspace_task_summary showing status distribution, priority breakdown, and completion velocity."
+          }
+        },
+        {
+          "name": "GET vw_member_workload (Weighted Scoring)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/views/member-workload?workspaceId={{workspaceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "views", "member-workload"],
+              "query": [
+                {
+                  "key": "workspaceId",
+                  "value": "{{workspaceId}}"
+                }
+              ]
+            },
+            "description": "Queries view vw_member_workload demonstrating priority-weighted formula (URGENT=5, HIGH=3, MEDIUM=2, LOW=1)."
+          }
+        },
+        {
+          "name": "GET vw_recent_audit_activity (Window Functions)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/views/recent-audit?workspaceId={{workspaceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "views", "recent-audit"],
+              "query": [
+                {
+                  "key": "workspaceId",
+                  "value": "{{workspaceId}}"
+                }
+              ]
+            },
+            "description": "Queries view vw_recent_audit_activity demonstrating multi-table join and ROW_NUMBER() OVER (PARTITION BY workspaceId ORDER BY createdAt DESC)."
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Advanced SQL & Query Optimization",
+      "item": [
+        {
+          "name": "GET CTE, Window Functions & EXPLAIN Execution Plan",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/adbms/advanced-sql/explain-cte?workspaceId={{workspaceId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["adbms", "advanced-sql", "explain-cte"],
+              "query": [
+                {
+                  "key": "workspaceId",
+                  "value": "{{workspaceId}}"
+                }
+              ]
+            },
+            "description": "Demonstrates WITH CTEs, DENSE_RANK() window function, and returns MySQL EXPLAIN FORMAT=JSON query execution plan with cost estimation."
+          }
+        }
+      ]
+    }
+  ]
+}

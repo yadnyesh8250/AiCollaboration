@@ -328,6 +328,7 @@ model Message {
   reactions       Reaction[]
   mentions        Mention[]
   reads           MessageRead[]
+  tasks           Task[]    @relation("MessageTasks")
 
   @@index([channelId])
   @@index([createdAt])
@@ -603,6 +604,8 @@ model Task {
   creator        User           @relation("TaskCreatedBy", fields: [createdBy], references: [id], onDelete: Cascade)
   assignedTo     String?
   assignee       User?          @relation("TaskAssignedTo", fields: [assignedTo], references: [id], onDelete: SetNull)
+  sourceMessageId String?
+  sourceMessage  Message?       @relation("MessageTasks", fields: [sourceMessageId], references: [id], onDelete: SetNull)
   startDate      DateTime?
   dueDate        DateTime?
   completedAt    DateTime?
@@ -624,6 +627,7 @@ model Task {
   @@index([createdBy])
   @@index([priority])
   @@index([type])
+  @@index([sourceMessageId])
 }
 
 enum TaskStatus {

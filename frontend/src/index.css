@@ -580,3 +580,23 @@
   /* Stitch shadow tokens */
   .shadow-xs { box-shadow: 0 1px 2px rgba(17,24,39,0.05); }
 }
+
+/* ══════════════════════════════════════════════════════
+   Slack Desktop Reference Design Palette & Utilities
+   ══════════════════════════════════════════════════════ */
+@layer utilities {
+  .bg-slack-aubergine         { background-color: #3F0E40; }
+  .bg-slack-sidebar           { background-color: #350D36; }
+  .hover\:bg-slack-hover:hover { background-color: rgba(255, 255, 255, 0.08); }
+  .bg-slack-active            { background-color: #1164A3; }
+  .bg-slack-item-active       { background-color: rgba(255, 255, 255, 0.14); }
+  .text-slack-sidebar-text    { color: #D1D2D3; }
+  .text-slack-sidebar-muted   { color: #BCABB9; }
+  .bg-slack-main              { background-color: #FFFFFF; }
+  .bg-slack-secondary         { background-color: #F8F8F8; }
+  .border-slack-border        { border-color: #E5E5E5; }
+  .text-slack-text-primary    { color: #1D1C1D; }
+  .text-slack-text-secondary  { color: #616061; }
+  .bg-slack-presence          { background-color: #007A5A; }
+  .text-slack-presence        { color: #007A5A; }
+}

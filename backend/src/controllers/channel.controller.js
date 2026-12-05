@@ -224,3 +224,72 @@ export const deleteChannel = async (req, res) => {
     return res.status(500).json({ success: false, message: "Internal server error." });
   }
 };
+
+// ─────────────────────────────────────────────────────────────────────────────
+// POST /api/workspaces/:workspaceId/channels/direct
+// Resolve or create a 1:1 direct message conversation
+// ─────────────────────────────────────────────────────────────────────────────
+export const getOrCreateDMChannel = async (req, res) => {
+  try {
+    const { workspaceId } = req.params;
+    const { targetUserId } = req.body;
+
+    if (!targetUserId) {
+      return res.status(400).json({ success: false, message: "targetUserId is required." });
+    }
+
+    const currentUserId = req.user.id;
+
+    // Verify targetUser is a member of this workspace
+    const targetMember = await prisma.workspaceMember.findUnique({
+      where: { userId_workspaceId: { userId: targetUserId, workspaceId } },
+      include: { user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true } } }
+    });
+
+    if (!targetMember) {
+      return res.status(404).json({ success: false, message: "Target user is not a member of this workspace." });
+    }
+
+    // Deterministic slug for 1:1 conversation
+    const sortedIds = [currentUserId, targetUserId].sort();
+    const dmSlug = `dm-${sortedIds[0].slice(0, 8)}-${sortedIds[1].slice(0, 8)}`;
+
+    let channel = await prisma.channel.findUnique({
+      where: { workspaceId_slug: { workspaceId, slug: dmSlug } },
+      include: {
+        members: { include: { user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true } } } }
+      }
+    });
+
+    if (!channel) {
+      channel = await prisma.channel.create({
+        data: {
+          workspaceId,
+          name: targetMember.user.firstName ? `${targetMember.user.firstName} ${targetMember.user.lastName || ""}`.trim() : targetMember.user.username,
+          slug: dmSlug,
+          description: `Direct message conversation`,
+          type: "PRIVATE",
+          createdBy: currentUserId,
+          members: {
+            create: [
+              { userId: currentUserId, role: "ADMIN" },
+              { userId: targetUserId, role: "ADMIN" }
+            ]
+          }
+        },
+        include: {
+          members: { include: { user: { select: { id: true, username: true, firstName: true, lastName: true, avatarUrl: true } } } }
+        }
+      });
+
+      if (req.io) {
+        req.io.to(`user:${targetUserId}`).emit("channelCreated", channel);
+      }
+    }
+
+    return res.status(200).json({ success: true, channel });
+  } catch (err) {
+    console.error("[getOrCreateDMChannel]", err);
+    return res.status(500).json({ success: false, message: "Failed to resolve direct conversation." });
+  }
+};

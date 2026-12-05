@@ -18,6 +18,10 @@ workspaceTaskRouter.use(protect);
 
 workspaceTaskRouter.post("/", requireWorkspaceRole(["OWNER", "ADMIN", "MEMBER"]), validate(createTaskSchema), createTask);
 workspaceTaskRouter.get("/", requireWorkspaceRole(["OWNER", "ADMIN", "MEMBER", "VIEWER"]), listTasks);
+workspaceTaskRouter.get("/:taskId", getTask);
+workspaceTaskRouter.patch("/:taskId", validate(updateTaskSchema), updateTask);
+workspaceTaskRouter.patch("/:taskId/status", updateTaskStatus);
+workspaceTaskRouter.delete("/:taskId", deleteTask);
 
 // Flat task router: mounted under /api/tasks
 const flatTaskRouter = Router();

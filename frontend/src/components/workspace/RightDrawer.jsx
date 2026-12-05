@@ -1,45 +1,68 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useParams } from "react-router-dom";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useUIStore } from "../../stores/uiStore";
 import { useAuthStore } from "../../stores/authStore";
 import { api } from "../../services/api/client";
 
+/* ==============================================================
+   A-Collab Contextual Right Drawer
+   Supports: CollabAI Copilot ("AI_COPILOT") & Activity ("NOTIFICATIONS")
+   ============================================================== */
 export default function RightDrawer() {
   const { workspaceId } = useParams();
   const { user } = useAuthStore();
   const { activeRightPanel, setRightPanel, copilotPrompt, clearCopilotPrompt } = useUIStore();
+  const queryClient = useQueryClient();
 
+  // AI Copilot state
   const [activeConversationId, setActiveConversationId] = useState(null);
   const [messages, setMessages] = useState([]);
   const [inputValue, setInputValue] = useState("");
   const [isThinking, setIsThinking] = useState(false);
-
   const messagesEndRef = useRef(null);
+
+  // Notifications query
+  const { data: notifications = [], refetch: refetchNotifications } = useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => api.get("/notifications").then((res) => res.data.notifications || []),
+    enabled: activeRightPanel === "NOTIFICATIONS",
+  });
+
+  const markNotificationReadMutation = useMutation({
+    mutationFn: (id) => api.patch(`/notifications/${id}/read`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
+
+  const markAllReadMutation = useMutation({
+    mutationFn: () => api.patch("/notifications/read-all"),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+    },
+  });
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
-  // Fetch or initialize conversation
+  // Fetch or initialize conversation for AI
   useEffect(() => {
     if (!workspaceId || activeRightPanel !== "AI_COPILOT") return;
 
     const initConversation = async () => {
       try {
         setIsThinking(true);
-        // List existing conversations for workspace
         const res = await api.get(`/workspaces/${workspaceId}/ai/conversations`);
         const conversations = res.data.conversations || [];
 
         if (conversations.length > 0) {
-          // Select most recent conversation
           setActiveConversationId(conversations[0].id);
-          // Set initial greeting
           setMessages([
             { id: "greet", sender: "AI", text: `Hello! I am CollabAI. Ask me anything about tasks, documents, or team workflows!\n\nHere are some things I can do:\n• [What is blocking sprint?]\n• [Plan sprint]\n• [Workspace health]` }
           ]);
         } else {
-          // Create new conversation
           const createRes = await api.post(`/workspaces/${workspaceId}/ai/conversations`, {
             title: "CollabAI Helper"
           });
@@ -51,7 +74,7 @@ export default function RightDrawer() {
       } catch (err) {
         console.error("Failed to initialize AI conversation:", err);
         setMessages([
-          { id: "err", sender: "AI", text: "Failed to connect to the AI service. Please make sure the backend server is running and database is fully synced." }
+          { id: "err", sender: "AI", text: "Failed to connect to the AI service. Please make sure the backend server is running." }
         ]);
       } finally {
         setIsThinking(false);
@@ -61,222 +84,205 @@ export default function RightDrawer() {
     initConversation();
   }, [workspaceId, activeRightPanel]);
 
-  // Scroll to bottom on new message
+  // Handle external copilot prompts
   useEffect(() => {
-    scrollToBottom();
-  }, [messages, isThinking]);
+    if (copilotPrompt && activeRightPanel === "AI_COPILOT") {
+      handleDirectPrompt(copilotPrompt);
+      clearCopilotPrompt();
+    }
+  }, [copilotPrompt, activeRightPanel]);
 
-  const handleSend = async (e) => {
-    if (e && e.preventDefault) e.preventDefault();
-    if (!inputValue.trim() && !e?.textOverride) return;
-    if (isThinking) return;
+  useEffect(() => {
+    if (activeRightPanel === "AI_COPILOT") {
+      scrollToBottom();
+    }
+  }, [messages, isThinking, activeRightPanel]);
 
-    const userText = e?.textOverride || inputValue.trim();
-    setInputValue("");
+  const handleDirectPrompt = async (promptText) => {
+    if (!promptText.trim()) return;
 
-    // Append user message locally
     const userMsgId = Date.now();
     setMessages((prev) => [
       ...prev,
-      { id: userMsgId, sender: user?.username || "You", text: userText }
+      { id: userMsgId, sender: user?.username || "You", text: promptText.trim() }
     ]);
-
     setIsThinking(true);
 
     try {
-      let convId = activeConversationId;
-
-      // Fallback: If no conversation ID, create one
-      if (!convId) {
-        const createRes = await api.post(`/workspaces/${workspaceId}/ai/conversations`, {
-          title: "CollabAI Helper"
-        });
-        convId = createRes.data.conversation.id;
-        setActiveConversationId(convId);
-      }
-
-      // Default: Query Gemini API
-      const response = await api.post(`/ai/conversations/${convId}/messages`, {
-        prompt: userText
+      const res = await api.post(`/workspaces/${workspaceId}/ai/query`, {
+        query: promptText.trim(),
+        conversationId: activeConversationId
       });
 
-      const aiMsg = response.data.aiResponse;
-      setMessages((prev) => [
-        ...prev,
-        { id: aiMsg.id || Date.now() + 1, sender: "AI", text: aiMsg.content }
-      ]);
+      if (res.data.success) {
+        setMessages((prev) => [
+          ...prev,
+          { id: Date.now() + 1, sender: "AI", text: res.data.response }
+        ]);
+      } else {
+        setMessages((prev) => [
+          ...prev,
+          { id: Date.now() + 1, sender: "AI", text: res.data.message || "Failed to generate AI response." }
+        ]);
+      }
     } catch (err) {
-      console.error("AI Request failed:", err);
-      
-      const isAuthError =
-        err.response?.status === 401 ||
-        err.response?.data?.errorType === "GEMINI_AUTH_FAILED" ||
-        err.response?.data?.message?.includes("invalid credentials") ||
-        err.response?.data?.message?.includes("Unauthorized") ||
-        err.response?.data?.message?.includes("API_KEY_INVALID") ||
-        JSON.stringify(err.response?.data).includes("451") ||
-        JSON.stringify(err.response?.data).includes("401") ||
-        JSON.stringify(err.response?.data).includes("credential");
-      
-      const errorMessage = isAuthError 
-        ? "API Key Authentication Failed. The configured GEMINI_API_KEY in your backend/.env file is invalid or unauthorized. Please ensure you have set a valid Gemini API Key from Google AI Studio (starting with 'AIzaSy')."
-        : (err.response?.data?.message || "Sorry, I encountered an error while processing your request. Please try again.");
-
+      console.error("AI query error:", err);
       setMessages((prev) => [
         ...prev,
-        { id: Date.now() + 1, sender: "AI", text: errorMessage }
+        { id: Date.now() + 1, sender: "AI", text: "Error contacting CollabAI service." }
       ]);
     } finally {
       setIsThinking(false);
     }
   };
 
-  const handleQuickAction = (text) => {
-    handleSend({ textOverride: text });
+  const handleSend = (e) => {
+    e.preventDefault();
+    if (!inputValue.trim() || isThinking) return;
+    const text = inputValue;
+    setInputValue("");
+    handleDirectPrompt(text);
   };
 
-  useEffect(() => {
-    if (activeRightPanel === "AI_COPILOT" && copilotPrompt) {
-      const prompt = copilotPrompt;
-      clearCopilotPrompt();
-      handleQuickAction(prompt);
-    }
-  }, [copilotPrompt, activeRightPanel, clearCopilotPrompt]);
+  const handleQuickAction = (actionText) => {
+    handleDirectPrompt(actionText);
+  };
 
-  const parseMessageText = (text) => {
-    const actionRegex = /\[([^\]]+)\]/g;
-    const parts = [];
-    let lastIndex = 0;
-    let match;
+  if (!activeRightPanel) return null;
 
-    while ((match = actionRegex.exec(text)) !== null) {
-      const matchIndex = match.index;
-      if (matchIndex > lastIndex) {
-        parts.push({ type: "text", content: text.substring(lastIndex, matchIndex) });
-      }
-      parts.push({ type: "action", label: match[1] });
-      lastIndex = actionRegex.lastIndex;
-    }
-
-    if (lastIndex < text.length) {
-      parts.push({ type: "text", content: text.substring(lastIndex) });
-    }
-
-    if (parts.length === 0) return <p className="whitespace-pre-wrap">{text}</p>;
+  // 1. NOTIFICATIONS DRAWER
+  if (activeRightPanel === "NOTIFICATIONS") {
+    const unreadCount = notifications.filter((n) => !n.isRead).length;
 
     return (
-      <div className="space-y-2">
-        <p className="whitespace-pre-wrap">{parts.filter(p => p.type === "text").map(p => p.content).join(" ")}</p>
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {parts.filter(p => p.type === "action").map((act, idx) => (
+      <aside className="w-80 md:w-96 flex flex-col shrink-0 bg-white border-l border-[#E5E5E5] z-30 animate-in slide-in-from-right duration-150">
+        <div className="h-14 px-4 flex items-center justify-between border-b border-[#E5E5E5] shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-sm text-[#1D1C1D]">Activity & Inbox</span>
+            {unreadCount > 0 && (
+              <span className="px-2 py-0.5 rounded-full bg-[#BA1A1A] text-white text-[11px] font-bold">
+                {unreadCount} new
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {unreadCount > 0 && (
+              <button
+                onClick={() => markAllReadMutation.mutate()}
+                className="text-xs font-semibold text-[#007A5A] hover:underline"
+              >
+                Mark all read
+              </button>
+            )}
             <button
-              key={idx}
-              type="button"
-              onClick={() => {
-                if (act.label.toLowerCase().includes("blocker")) {
-                  handleQuickAction("What is blocking sprint?");
-                } else if (act.label.toLowerCase().includes("notify")) {
-                  alert("Notifications sent to Sarah, Alex, and Mike regarding blocking tasks!");
-                } else if (act.label.toLowerCase().includes("plan")) {
-                  handleQuickAction("Plan sprint");
-                } else if (act.label.toLowerCase().includes("recovery")) {
-                  setMessages((prev) => [
-                    ...prev,
-                    {
-                      id: Date.now(),
-                      sender: "AI",
-                      text: "💡 **AI Recovery Plan Drafted**:\n1. Re-assign TASK-104 (blocked) from Alex to Senior developer.\n2. Sarah writes authentication documentation to unblock TASK-107."
-                    }
-                  ]);
-                } else if (act.label.toLowerCase().includes("create proposed sprint")) {
-                  alert("Proposed sprint created and tasks initialized on Kanban backlog!");
-                } else {
-                  handleQuickAction(act.label);
-                }
-              }}
-              className="px-2.5 py-1 rounded bg-violet-100 hover:bg-violet-200 border border-violet-200 text-violet-700 text-xs font-semibold cursor-pointer transition-colors"
+              onClick={() => setRightPanel(null)}
+              className="w-7 h-7 flex items-center justify-center rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700"
             >
-              {act.label}
+              <span className="material-symbols-outlined text-[18px]">close</span>
             </button>
-          ))}
+          </div>
         </div>
-      </div>
+
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          {notifications.length === 0 ? (
+            <div className="py-16 text-center text-zinc-400 text-xs">
+              <span className="material-symbols-outlined text-3xl mb-1 text-zinc-300">notifications_paused</span>
+              <p>All caught up! No recent notifications.</p>
+            </div>
+          ) : (
+            notifications.map((n) => (
+              <div
+                key={n.id}
+                onClick={() => {
+                  if (!n.isRead) markNotificationReadMutation.mutate(n.id);
+                }}
+                className={`p-3 rounded-lg border transition-colors cursor-pointer ${
+                  n.isRead
+                    ? "bg-white border-[#E5E5E5] text-zinc-600 hover:bg-zinc-50"
+                    : "bg-emerald-50/50 border-emerald-200 text-zinc-900 shadow-xs"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="material-symbols-outlined text-[16px] text-[#007A5A]">
+                      {n.type === "TASK" ? "check_circle" : n.type === "MENTION" ? "alternate_email" : "notifications"}
+                    </span>
+                    <h4 className="text-xs font-bold text-[#1D1C1D] truncate">{n.title || "Notification"}</h4>
+                  </div>
+                  {!n.isRead && (
+                    <span className="w-2 h-2 rounded-full bg-[#007A5A] shrink-0 mt-1" />
+                  )}
+                </div>
+                <p className="text-xs text-zinc-600 mt-1 line-clamp-2 leading-relaxed">{n.content}</p>
+                <span className="text-[10px] text-zinc-400 mt-2 block">
+                  {new Date(n.createdAt).toLocaleDateString([], { month: "short", day: "numeric" })} at {new Date(n.createdAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      </aside>
     );
-  };
+  }
 
-  if (activeRightPanel !== "AI_COPILOT") return null;
-
+  // 2. COLLABAI COPILOT DRAWER
   return (
-    <aside className="fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] lg:static border-l border-border bg-white flex flex-col h-full shrink-0 animate-in slide-in-from-right duration-200">
+    <aside className="w-80 md:w-96 flex flex-col shrink-0 bg-white border-l border-[#E5E5E5] z-30 animate-in slide-in-from-right duration-150">
       {/* Header */}
-      <div className="h-12 border-b border-border px-5 flex items-center justify-between shrink-0">
-        <div className="flex items-center gap-2.5 select-none">
-          <div className="h-6 w-6 rounded-lg bg-violet-50 border border-violet-200 flex items-center justify-center">
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="1.8" stroke="currentColor" className="w-3.5 h-3.5 text-violet-600">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M9.813 15.904 9 21l8.982-8.979M19 12l-8.982 8.979M15 12h-4.5m4.5-9H9v9" />
-            </svg>
+      <div className="h-14 px-4 border-b border-[#E5E5E5] flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-2">
+          <div className="w-7 h-7 rounded-[6px] bg-[#3F0E40] text-white flex items-center justify-center">
+            <span className="material-symbols-outlined text-[16px] text-[#36C5F0]">auto_awesome</span>
           </div>
           <div>
-            <p className="text-sm font-semibold text-zinc-900">CollabAI</p>
+            <p className="text-xs font-bold text-[#1D1C1D]">CollabAI Copilot</p>
+            <p className="text-[10px] text-[#616061]">Contextual Workspace Assistant</p>
           </div>
         </div>
         <button
           onClick={() => setRightPanel(null)}
-          className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700 hover:bg-zinc-100 cursor-pointer transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-700"
         >
-          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2.2" stroke="currentColor" className="w-4 h-4">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18 18 6M6 6l12 12" />
-          </svg>
+          <span className="material-symbols-outlined text-[18px]">close</span>
         </button>
       </div>
 
       {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4 no-scrollbar bg-zinc-50/50">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-[#F8F8F8]">
         {messages.map((msg) => (
           <div
             key={msg.id}
             className={`flex flex-col gap-1 ${msg.sender === "AI" ? "items-start" : "items-end"}`}
           >
-            <div className="flex items-center gap-1.5 select-none">
-              {msg.sender === "AI" ? (
-                <>
-                  <div className="h-4 w-4 rounded bg-violet-100 text-[8px] flex items-center justify-center text-violet-600 font-bold">AI</div>
-                  <span className="text-xs text-zinc-400 font-medium">CollabAI</span>
-                </>
-              ) : (
-                <span className="text-xs text-zinc-400 font-medium">{msg.sender}</span>
-              )}
-            </div>
+            <span className="text-[10px] text-zinc-400 font-semibold px-1">
+              {msg.sender === "AI" ? "CollabAI" : msg.sender}
+            </span>
             <div
-              className={`text-sm max-w-[88%] rounded-2xl px-4 py-3 leading-relaxed ${msg.sender === "AI"
-                  ? "bg-white border border-border text-zinc-700 shadow-sm"
-                  : "bg-primary text-white font-medium"
-                }`}
+              className={`text-xs max-w-[90%] rounded-xl px-3.5 py-2.5 leading-relaxed ${
+                msg.sender === "AI"
+                  ? "bg-white border border-[#E5E5E5] text-[#1D1C1D] shadow-xs"
+                  : "bg-[#007A5A] text-white font-medium"
+              }`}
             >
-              {msg.sender === "AI" ? parseMessageText(msg.text) : msg.text}
+              <p className="whitespace-pre-wrap">{msg.text}</p>
             </div>
           </div>
         ))}
 
         {isThinking && (
-          <div className="flex flex-col gap-1 items-start">
-            <div className="flex items-center gap-1.5">
-              <div className="h-4 w-4 rounded bg-violet-100 text-[8px] flex items-center justify-center text-violet-600 font-bold">AI</div>
-              <span className="text-xs text-zinc-400 font-medium">CollabAI</span>
-            </div>
-            <div className="bg-white border border-border rounded-2xl px-4 py-3 flex items-center gap-1.5">
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: "0ms" }} />
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: "150ms" }} />
-              <span className="h-1.5 w-1.5 rounded-full bg-zinc-400 animate-bounce" style={{ animationDelay: "300ms" }} />
-            </div>
+          <div className="flex items-center gap-1.5 p-3 rounded-xl bg-white border border-[#E5E5E5] w-fit shadow-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#007A5A] animate-pulse" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#007A5A] animate-pulse [animation-delay:200ms]" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#007A5A] animate-pulse [animation-delay:400ms]" />
+            <span className="text-[11px] text-zinc-500 font-medium ml-1">Formulating response...</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Suggestion Chips */}
-      <div className="px-4 py-2 bg-white border-t border-border flex gap-1.5 overflow-x-auto no-scrollbar shrink-0 select-none">
+      {/* Suggestion Quick Chips */}
+      <div className="px-3 py-2 bg-white border-t border-[#E5E5E5] flex gap-1.5 overflow-x-auto no-scrollbar shrink-0">
         {[
           "What is blocking sprint?",
           "Plan sprint",
@@ -286,7 +292,7 @@ export default function RightDrawer() {
             key={chip}
             type="button"
             onClick={() => handleQuickAction(chip)}
-            className="px-2.5 py-1 rounded-full border border-border bg-zinc-50 hover:bg-zinc-100 text-zinc-600 text-xs shrink-0 cursor-pointer font-medium transition-colors"
+            className="px-2.5 py-1 rounded-full border border-zinc-200 bg-zinc-50 hover:bg-zinc-100 text-[#1D1C1D] text-[11px] font-semibold shrink-0 transition-colors"
           >
             {chip}
           </button>
@@ -294,27 +300,24 @@ export default function RightDrawer() {
       </div>
 
       {/* Input Form */}
-      <form onSubmit={handleSend} className="p-4 border-t border-border bg-white shrink-0">
+      <form onSubmit={handleSend} className="p-3 border-t border-[#E5E5E5] bg-white shrink-0">
         <div className="flex gap-2">
           <input
             type="text"
-            placeholder="Ask CollabAI anything..."
+            placeholder="Ask CollabAI about tasks, docs..."
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isThinking}
-            className="ac-input flex-1 h-10 text-sm"
+            className="flex-1 h-9 px-3 rounded-lg border border-zinc-300 text-xs text-[#1D1C1D] outline-none focus:border-[#007A5A]"
           />
           <button
             type="submit"
             disabled={isThinking || !inputValue.trim()}
-            className="btn-primary h-10 w-10 flex items-center justify-center px-0 shrink-0"
+            className="w-9 h-9 flex items-center justify-center rounded-lg bg-[#007A5A] text-white hover:bg-[#006248] disabled:opacity-40 transition-colors shrink-0"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
-            </svg>
+            <span className="material-symbols-outlined text-[16px]">send</span>
           </button>
         </div>
-        <p className="text-xs text-zinc-400 mt-2 text-center">CollabAI can make mistakes. Verify important info.</p>
       </form>
     </aside>
   );

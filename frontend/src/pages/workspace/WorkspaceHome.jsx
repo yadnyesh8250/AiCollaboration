@@ -181,7 +181,7 @@ export default function WorkspaceHome() {
   });
 
   const updateTaskStatusMutation = useMutation({
-    mutationFn: ({ taskId, status }) => api.patch(`/workspaces/${workspaceId}/tasks/${taskId}`, { status }),
+    mutationFn: ({ taskId, status }) => api.patch(`/tasks/${taskId}`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceTasks", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
@@ -457,6 +457,15 @@ export default function WorkspaceHome() {
                               <span>
                                 {task.dueDate ? new Date(task.dueDate).toLocaleDateString([], { month: "short", day: "numeric" }) : "No due date"}
                               </span>
+                              {isDone && task.completedAt && (
+                                <>
+                                  <span className="text-outline-variant">•</span>
+                                  <span className="flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-mono text-[11px] font-semibold bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20">
+                                    <span className="material-symbols-outlined text-xs">verified</span>
+                                    Completed: {new Date(task.completedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                                  </span>
+                                </>
+                              )}
                             </div>
                           </div>
                         </div>

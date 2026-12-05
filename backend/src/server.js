@@ -26,6 +26,7 @@ import { flatDocumentRouter } from "./modules/document/document.routes.js";
 import commentRouter from "./modules/comment/comment.routes.js";
 import taskAttachmentRouter from "./modules/attachment/attachment.routes.js";
 import searchRouter from "./modules/search/search.routes.js";
+import adbmsRoutes from "./routes/adbms.routes.js";
 
 import { startBackgroundWorkers } from "./services/queue.service.js";
 import path from "path";
@@ -78,6 +79,7 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/attachments", attachmentRoutes);
 app.use("/api/ai", aiFlatRoutes);
 app.use("/api/notifications", notificationRoutes);
+app.use("/api/adbms", adbmsRoutes);
 
 // Phase 5 Routes
 app.use("/api/tasks", flatTaskRouter);
@@ -87,6 +89,7 @@ app.use("/api/documents", flatDocumentRouter);
 app.use("/api", commentRouter);
 app.use("/api", taskAttachmentRouter);
 app.use("/api/search", searchRouter);
+
 
 // ── 404 handler ─────────────────────────────────────────────────
 app.use((req, res) => {

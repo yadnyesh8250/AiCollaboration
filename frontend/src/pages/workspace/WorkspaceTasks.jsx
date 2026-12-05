@@ -12,7 +12,7 @@ const COLUMNS = [
   { id: "TODO",        label: "TODO",        dot: "bg-secondary", accent: "bg-surface-container", border: "border-secondary" },
   { id: "IN_PROGRESS", label: "IN PROGRESS", dot: "bg-primary animate-pulse", accent: "bg-primary-container", border: "border-primary" },
   { id: "IN_REVIEW",   label: "IN REVIEW",   dot: "bg-tertiary-fixed-dim", accent: "bg-tertiary-container", border: "border-tertiary" },
-  { id: "DONE",        label: "DONE",        dot: "bg-secondary", accent: "bg-secondary-container", border: "border-secondary" },
+  { id: "DONE",        label: "DONE",        dot: "bg-emerald-500", accent: "bg-emerald-500/10", border: "border-emerald-500" },
 ];
 
 export default function WorkspaceTasks() {
@@ -20,7 +20,7 @@ export default function WorkspaceTasks() {
   const queryClient = useQueryClient();
   const { openCopilot } = useUIStore();
 
-  const [activeFilter, setActiveFilter] = useState("all");
+  const [activeFilter, setActiveFilter] = useState("all"); // 'all', 'mine', 'done'
   const [viewMode, setViewMode] = useState("board"); // 'board' or 'list'
   const [selectedTask, setSelectedTask] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -79,7 +79,7 @@ export default function WorkspaceTasks() {
   });
 
   const updateTaskMutation = useMutation({
-    mutationFn: ({ taskId, data }) => api.patch(`/workspaces/${workspaceId}/tasks/${taskId}`, data),
+    mutationFn: ({ taskId, data }) => api.patch(`/tasks/${taskId}`, data),
     onSuccess: (res) => {
       queryClient.invalidateQueries({ queryKey: ["workspaceTasks", workspaceId] });
       if (selectedTask && res.data?.task) {
@@ -87,6 +87,15 @@ export default function WorkspaceTasks() {
       }
     },
   });
+
+  const toggleTaskStatus = (task, e) => {
+    if (e) e.stopPropagation();
+    const nextStatus = task.status === "DONE" ? "TODO" : "DONE";
+    updateTaskMutation.mutate({
+      taskId: task.id,
+      data: { status: nextStatus }
+    });
+  };
 
   const resetForm = () => {
     setTitle("");
@@ -139,6 +148,7 @@ export default function WorkspaceTasks() {
   // Filter tasks based on active filter tab
   const filteredTasks = tasks.filter((t) => {
     if (activeFilter === "mine") return t.assignedTo != null;
+    if (activeFilter === "done") return t.status === "DONE";
     return true;
   });
 
@@ -182,6 +192,15 @@ export default function WorkspaceTasks() {
                 }`}
               >
                 Assigned Tasks
+              </button>
+              <button
+                onClick={() => setActiveFilter("done")}
+                className={`px-2.5 py-1 font-body-sm text-body-sm transition-all rounded-md flex items-center gap-1 ${
+                  activeFilter === "done" ? "bg-surface-container-lowest text-emerald-600 font-semibold shadow-xs" : "text-on-surface-variant hover:text-on-surface"
+                }`}
+              >
+                <span className="material-symbols-outlined text-xs">check_circle</span>
+                <span>Done ({doneCount})</span>
               </button>
             </div>
           </div>
@@ -234,25 +253,182 @@ export default function WorkspaceTasks() {
         {/* Telemetry Velocity Bar */}
         <div className="flex items-center justify-between text-on-surface-variant font-label-sm text-label-sm pt-1">
           <div className="flex items-center gap-2">
-            <span className="material-symbols-outlined text-sm text-secondary">trending_up</span>
+            <span className="material-symbols-outlined text-sm text-emerald-500">trending_up</span>
             <span>Sprint Velocity: <strong className="text-on-surface">{velocity}%</strong></span>
           </div>
-          <span className="text-outline font-mono">{doneCount} of {tasks.length} tasks completed</span>
+          <div className="flex items-center gap-3">
+            <span className="text-outline font-mono">{doneCount} of {tasks.length} tasks completed</span>
+            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+              <span className="material-symbols-outlined text-xs">database</span>
+              Trigger timestamp active
+            </span>
+          </div>
         </div>
       </div>
 
       {/* ══ Main Workspace Area: Kanban Board or List + Detail Drawer ══ */}
       <div className="flex flex-1 min-h-0 overflow-hidden relative">
         
-        {/* Kanban Board Container */}
         {isLoading ? (
           <div className="flex-1 flex items-center justify-center">
             <div className="flex flex-col items-center gap-2">
               <span className="material-symbols-outlined text-primary text-3xl animate-spin">progress_activity</span>
-              <span className="font-label-sm text-label-sm text-outline">Loading task board...</span>
+              <span className="font-label-sm text-label-sm text-outline">Loading tasks...</span>
+            </div>
+          </div>
+        ) : viewMode === "list" ? (
+          /* ══ List / Table View ══ */
+          <div className="flex-1 overflow-auto p-space-lg bg-surface">
+            <div className="bg-surface-container-lowest rounded-xl border border-surface-container shadow-xs overflow-hidden">
+              <table className="w-full text-left border-collapse text-body-sm">
+                <thead>
+                  <tr className="border-b border-surface-container bg-surface-container-low/70 text-on-surface-variant font-label-sm text-label-sm uppercase tracking-wider">
+                    <th className="py-3 px-4 w-12 text-center">Done</th>
+                    <th className="py-3 px-4">Task</th>
+                    <th className="py-3 px-4 w-32">Status</th>
+                    <th className="py-3 px-4 w-28">Priority</th>
+                    <th className="py-3 px-4 w-36">Assignee</th>
+                    <th className="py-3 px-4 w-32">Due Date</th>
+                    <th className="py-3 px-4 w-52">Completed At (DB Trigger)</th>
+                    <th className="py-3 px-4 w-20 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-surface-container">
+                  {filteredTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="text-center py-12 text-outline">
+                        No tasks found in this view.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredTasks.map((task) => {
+                      const isDone = task.status === "DONE";
+                      const isSelected = selectedTask?.id === task.id;
+
+                      return (
+                        <tr
+                          key={task.id}
+                          onClick={() => setSelectedTask(task)}
+                          className={`cursor-pointer transition-colors hover:bg-surface-container-low/50 ${
+                            isSelected ? "bg-primary-container/10" : ""
+                          }`}
+                        >
+                          {/* Checkbox to Mark Done */}
+                          <td className="py-3 px-4 text-center" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={(e) => toggleTaskStatus(task, e)}
+                              title={isDone ? "Mark as Incomplete" : "Mark as Done"}
+                              className={`w-5 h-5 mx-auto rounded border flex items-center justify-center transition-all ${
+                                isDone
+                                  ? "bg-emerald-500 border-emerald-500 text-white shadow-xs"
+                                  : "border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 text-transparent"
+                              }`}
+                            >
+                              <span className="material-symbols-outlined text-xs">check</span>
+                            </button>
+                          </td>
+
+                          {/* Title & Description */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <span className="font-mono font-label-sm text-outline">
+                                TSK-{task.id?.slice(0, 4) || "100"}
+                              </span>
+                              <span className={`font-medium text-on-surface ${isDone ? "line-through text-outline" : ""}`}>
+                                {task.title}
+                              </span>
+                            </div>
+                            {task.description && (
+                              <p className="text-outline text-xs line-clamp-1 mt-0.5">{task.description}</p>
+                            )}
+                          </td>
+
+                          {/* Status */}
+                          <td className="py-3 px-4">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-medium ${
+                              isDone ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300" :
+                              task.status === "IN_PROGRESS" ? "bg-primary/10 text-primary" :
+                              task.status === "IN_REVIEW" ? "bg-tertiary-container/40 text-tertiary" :
+                              "bg-surface-container-high text-on-surface-variant"
+                            }`}>
+                              <span className={`w-1.5 h-1.5 rounded-full ${
+                                isDone ? "bg-emerald-500" :
+                                task.status === "IN_PROGRESS" ? "bg-primary" :
+                                task.status === "IN_REVIEW" ? "bg-tertiary" : "bg-outline"
+                              }`} />
+                              {task.status}
+                            </span>
+                          </td>
+
+                          {/* Priority */}
+                          <td className="py-3 px-4">
+                            <span className={`inline-block px-2 py-0.5 rounded text-xs font-medium ${
+                              task.priority === "URGENT" ? "bg-error-container/40 text-error-stitch font-bold" :
+                              task.priority === "HIGH" ? "bg-error-container/20 text-error-stitch" :
+                              "bg-surface-container-high text-on-surface-variant"
+                            }`}>
+                              {task.priority || "MEDIUM"}
+                            </span>
+                          </td>
+
+                          {/* Assignee */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-1.5">
+                              <div className="w-5 h-5 rounded-full bg-primary-container text-on-primary text-[10px] flex items-center justify-center font-bold">
+                                {(task.assignee?.username || "U").charAt(0).toUpperCase()}
+                              </div>
+                              <span className="truncate max-w-[100px] text-xs text-on-surface">
+                                {task.assignee?.username || "Unassigned"}
+                              </span>
+                            </div>
+                          </td>
+
+                          {/* Due Date */}
+                          <td className="py-3 px-4 font-mono text-xs text-outline">
+                            {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : "—"}
+                          </td>
+
+                          {/* Stored Completion Timestamp */}
+                          <td className="py-3 px-4">
+                            {task.completedAt ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono text-xs font-semibold">
+                                <span className="material-symbols-outlined text-xs text-emerald-500">verified</span>
+                                {new Date(task.completedAt).toLocaleString([], {
+                                  month: "short",
+                                  day: "numeric",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                  second: "2-digit"
+                                })}
+                              </span>
+                            ) : isDone ? (
+                              <span className="text-emerald-600 text-xs italic">Completed (saved in DB)</span>
+                            ) : (
+                              <span className="text-outline text-xs">—</span>
+                            )}
+                          </td>
+
+                          {/* Actions */}
+                          <td className="py-3 px-4 text-right" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              onClick={() => setSelectedTask(task)}
+                              className="p-1 text-on-surface-variant hover:text-primary rounded"
+                              title="View details"
+                            >
+                              <span className="material-symbols-outlined text-sm">open_in_new</span>
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
             </div>
           </div>
         ) : (
+          /* ══ Kanban Board View ══ */
           <div className="flex-1 overflow-x-auto p-space-lg flex gap-space-md min-h-0 bg-surface">
             {COLUMNS.map((col) => {
               const colTasks = getTasksByStatus(col.id);
@@ -309,9 +485,25 @@ export default function WorkspaceTasks() {
                             }`}
                           >
                             <div className="flex items-center justify-between mb-1.5">
-                              <span className={`font-label-sm text-label-sm font-mono ${isDone ? "line-through text-outline" : "text-outline"}`}>
-                                TSK-{task.id?.slice(0, 4) || "100"}
-                              </span>
+                              <div className="flex items-center gap-2">
+                                {/* Fast Checkbox to Mark Done */}
+                                <button
+                                  type="button"
+                                  onClick={(e) => toggleTaskStatus(task, e)}
+                                  title={isDone ? "Mark as Incomplete" : "Mark as Done"}
+                                  className={`w-5 h-5 rounded-full border flex items-center justify-center transition-all ${
+                                    isDone
+                                      ? "bg-emerald-500 border-emerald-500 text-white shadow-xs"
+                                      : "border-outline-variant hover:border-emerald-500 hover:bg-emerald-50 dark:hover:bg-emerald-950 text-transparent"
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined" style={{ fontSize: 13 }}>check</span>
+                                </button>
+                                <span className={`font-label-sm text-label-sm font-mono ${isDone ? "line-through text-outline" : "text-outline"}`}>
+                                  TSK-{task.id?.slice(0, 4) || "100"}
+                                </span>
+                              </div>
+
                               <span className={`flex items-center gap-1 font-label-sm text-label-sm px-1.5 py-0.5 rounded font-medium ${
                                 isUrgent ? "bg-error-container/40 text-error-stitch" :
                                 isHigh ? "bg-error-container/20 text-error-stitch" :
@@ -332,6 +524,29 @@ export default function WorkspaceTasks() {
                               <p className="font-body-sm text-body-sm text-on-surface-variant line-clamp-2 mt-1">
                                 {task.description}
                               </p>
+                            )}
+
+                            {/* Prominent Completion Timestamp Badge (Auto-recorded by DB Trigger) */}
+                            {task.completedAt ? (
+                              <div className="mt-2 flex items-center justify-between px-2 py-1 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-label-sm text-[11px]">
+                                <div className="flex items-center gap-1">
+                                  <span className="material-symbols-outlined text-xs text-emerald-500">verified</span>
+                                  <span className="font-medium">Completed:</span>
+                                </div>
+                                <span className="font-mono font-semibold">
+                                  {new Date(task.completedAt).toLocaleString([], {
+                                    month: "short",
+                                    day: "numeric",
+                                    hour: "2-digit",
+                                    minute: "2-digit"
+                                  })}
+                                </span>
+                              </div>
+                            ) : isDone && (
+                              <div className="mt-2 flex items-center gap-1 text-[11px] text-emerald-600 font-medium">
+                                <span className="material-symbols-outlined text-xs">check_circle</span>
+                                <span>Completed (Database Trigger Stored)</span>
+                              </div>
                             )}
 
                             <div className="flex items-center justify-between mt-3 pt-2 border-t border-surface-container text-on-surface-variant font-label-sm text-label-sm">
@@ -390,6 +605,33 @@ export default function WorkspaceTasks() {
               </div>
             </div>
 
+            {/* Quick Action: Mark as Done / Reopen Toggle */}
+            <div className="flex items-center justify-between p-2 rounded-lg bg-surface-container-low border border-surface-container">
+              <span className="font-body-sm text-body-sm font-medium text-on-surface">
+                Status: <strong className={selectedTask.status === "DONE" ? "text-emerald-600" : "text-primary"}>{selectedTask.status}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextStatus = selectedTask.status === "DONE" ? "TODO" : "DONE";
+                  updateTaskMutation.mutate({
+                    taskId: selectedTask.id,
+                    data: { status: nextStatus }
+                  });
+                }}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all shadow-xs ${
+                  selectedTask.status === "DONE"
+                    ? "bg-surface-container-highest text-on-surface hover:bg-surface-container-high"
+                    : "bg-emerald-600 text-white hover:bg-emerald-700"
+                }`}
+              >
+                <span className="material-symbols-outlined text-sm">
+                  {selectedTask.status === "DONE" ? "replay" : "check_circle"}
+                </span>
+                <span>{selectedTask.status === "DONE" ? "Reopen Task" : "Mark as Done"}</span>
+              </button>
+            </div>
+
             {/* Task Title & Description */}
             <div>
               <h3 className="font-headline-sm text-headline-sm text-on-surface font-semibold leading-tight mb-2">
@@ -415,6 +657,44 @@ export default function WorkspaceTasks() {
                   <option value="DONE">DONE</option>
                 </select>
               </div>
+
+              {/* Stored Completed Timestamp Details */}
+              {selectedTask.completedAt ? (
+                <div className="p-2.5 rounded-md bg-emerald-500/10 border border-emerald-500/20 text-emerald-800 dark:text-emerald-200 flex flex-col gap-1">
+                  <div className="flex items-center justify-between">
+                    <span className="font-label-sm text-label-sm font-semibold flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
+                      <span className="material-symbols-outlined text-sm">verified</span>
+                      Completed At
+                    </span>
+                    <span className="px-1.5 py-0.2 rounded bg-emerald-600 text-white text-[10px] font-mono uppercase font-bold tracking-wider">
+                      DB Trigger
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-on-surface">
+                    {new Date(selectedTask.completedAt).toLocaleString([], {
+                      year: "numeric",
+                      month: "short",
+                      day: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit"
+                    })}
+                  </span>
+                  <span className="text-[10px] text-emerald-600/80 dark:text-emerald-400/80">
+                    Enforced by MySQL trigger: <code>trg_task_completed_timestamp</code>
+                  </span>
+                </div>
+              ) : selectedTask.status === "DONE" ? (
+                <div className="p-2 rounded bg-emerald-500/10 text-emerald-700 text-xs font-medium flex items-center gap-1">
+                  <span className="material-symbols-outlined text-sm">check_circle</span>
+                  <span>Completed just now (Trigger executed)</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between">
+                  <span className="text-on-surface-variant font-label-md text-label-md">Completed At</span>
+                  <span className="font-mono text-label-sm text-outline italic">Pending completion</span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between">
                 <span className="text-on-surface-variant font-label-md text-label-md">Priority</span>

@@ -59,9 +59,9 @@ export default function OrganizationCreation() {
     if (orgName && !dirtyFields.slug) {
       const generatedSlug = orgName
         .toLowerCase()
-        .replace(/[^a-z0-9\s-]/g, "") 
-        .replace(/\s+/g, "-") 
-        .replace(/-+/g, "-") 
+        .replace(/[^a-z0-9\s-]/g, "")
+        .replace(/\s+/g, "-")
+        .replace(/-+/g, "-")
         .trim();
       setValue("slug", generatedSlug, { shouldValidate: true });
     }
@@ -102,21 +102,19 @@ export default function OrganizationCreation() {
             setActiveTab("join");
             refetchGlobal();
           }}
-          className={`flex-1 rounded-md py-1.5 text-center text-xs font-semibold cursor-pointer transition-all ${
-            activeTab === "join"
+          className={`flex-1 rounded-md py-1.5 text-center text-xs font-semibold cursor-pointer transition-all ${activeTab === "join"
               ? "bg-white text-zinc-800 border border-zinc-200/50 shadow-sm"
               : "text-zinc-500 hover:text-zinc-700 border border-transparent"
-          }`}
+            }`}
         >
           Join Existing
         </button>
         <button
           onClick={() => setActiveTab("create")}
-          className={`flex-1 rounded-md py-1.5 text-center text-xs font-semibold cursor-pointer transition-all ${
-            activeTab === "create"
+          className={`flex-1 rounded-md py-1.5 text-center text-xs font-semibold cursor-pointer transition-all ${activeTab === "create"
               ? "bg-white text-zinc-800 border border-zinc-200/50 shadow-sm"
               : "text-zinc-500 hover:text-zinc-700 border border-transparent"
-          }`}
+            }`}
         >
           Create New
         </button>

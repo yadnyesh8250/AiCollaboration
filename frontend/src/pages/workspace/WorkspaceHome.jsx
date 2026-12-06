@@ -108,22 +108,31 @@ export default function WorkspaceHome() {
     const socket = getSocket();
     if (!socket) return;
 
+    const invalidateHealth = () => {
+      queryClient.invalidateQueries({ queryKey: ["workspaceHealth", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["proactiveAlerts", workspaceId] });
+    };
+
     const handleTaskChange = () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceTasks", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
+      invalidateHealth();
     };
     const handleSprintChange = () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceSprints", workspaceId] });
+      invalidateHealth();
     };
     const handleDocChange = () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceDocsList", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
+      invalidateHealth();
     };
     const handleNotificationChange = () => {
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     };
     const handleMemberChange = () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceMembers", workspaceId] });
+      invalidateHealth();
     };
 
     socket.on("taskCreated", handleTaskChange);
@@ -163,6 +172,8 @@ export default function WorkspaceHome() {
       setTaskPriority("MEDIUM");
       queryClient.invalidateQueries({ queryKey: ["workspaceTasks", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["workspaceHealth", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["proactiveAlerts", workspaceId] });
     },
   });
 
@@ -173,6 +184,8 @@ export default function WorkspaceHome() {
       setDocTitle("");
       queryClient.invalidateQueries({ queryKey: ["workspaceDocsList", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["workspaceHealth", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["proactiveAlerts", workspaceId] });
       const newDocId = res.data?.document?.id;
       if (newDocId) {
         navigate(`/workspaces/${workspaceId}/docs`);
@@ -185,6 +198,8 @@ export default function WorkspaceHome() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["workspaceTasks", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["workspaceDashboard", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["workspaceHealth", workspaceId] });
+      queryClient.invalidateQueries({ queryKey: ["proactiveAlerts", workspaceId] });
     },
   });
 

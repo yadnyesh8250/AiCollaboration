@@ -74,10 +74,10 @@ export default function OtpInputGroup({ value = "", onChange, onComplete, disabl
             value={otpArray[index]}
             onChange={(e) => handleTextChange(e, index)}
             onKeyDown={(e) => handleKeyDown(e, index)}
-            className={`h-12 w-12 rounded-lg border bg-zinc-950 text-center text-lg font-bold text-foreground transition-all duration-200 outline-none focus:ring-1 ${
+            className={`h-12 w-12 rounded-lg border text-center text-lg font-bold transition-all duration-200 outline-none focus:ring-2 ${
               error
-                ? "border-destructive focus:border-destructive focus:ring-destructive/40 bg-destructive/5 text-destructive"
-                : "border-zinc-800 focus:border-primary focus:ring-primary/40 focus:shadow-[0_0_12px_rgba(139,92,246,0.15)]"
+                ? "border-red-300 bg-red-50/50 text-red-700 focus:border-red-400 focus:ring-red-200"
+                : "border-zinc-200 bg-white text-zinc-900 focus:border-primary/40 focus:ring-primary/15 shadow-sm"
             }`}
           />
         ))}

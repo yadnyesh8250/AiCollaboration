@@ -31,6 +31,7 @@ export default function WorkspaceHealthCard({ onOpenMeetingModal }) {
   const { overallScore, statusLabel, metrics, insights } = healthData;
 
   const scoreColor =
+    statusLabel === "NO ACTIVITY YET" ? "text-zinc-600 bg-zinc-50 border-zinc-200" :
     overallScore >= 80 ? "text-emerald-600 bg-emerald-50 border-emerald-200" :
     overallScore >= 65 ? "text-amber-600 bg-amber-50 border-amber-200" :
     "text-rose-600 bg-rose-50 border-rose-200";

@@ -24,7 +24,7 @@ export default function FormField({
       )}
       <div className="relative">
         {icon && (
-          <div className={`absolute inset-y-0 ${iconClass} flex items-center pointer-events-none text-zinc-500`}>
+          <div className={`absolute inset-y-0 ${iconClass} flex items-center pointer-events-none text-zinc-400`}>
             {icon}
           </div>
         )}
@@ -32,19 +32,17 @@ export default function FormField({
           type={type}
           placeholder={placeholder}
           disabled={disabled}
-          className={`h-9 w-full rounded-lg border text-xs text-foreground placeholder:text-zinc-600/70 transition-all duration-200 outline-none ${
-            icon ? `${plClass} pr-3` : "px-3"
-          } ${
-            error
-              ? "border-red-900/50 bg-red-950/10 text-red-400 focus:border-red-800 focus:ring-1 focus:ring-red-900/30"
-              : "border-zinc-900 bg-zinc-950/40 focus:border-zinc-700 focus:ring-1 focus:ring-zinc-800 shadow-sm"
-          } ${inputClassName}`}
+          className={`h-9 w-full rounded-lg border text-xs text-zinc-900 placeholder:text-zinc-400 transition-all duration-200 outline-none disabled:bg-zinc-50 disabled:text-zinc-400 ${icon ? `${plClass} pr-3` : "px-3"
+            } ${error
+              ? "border-red-300 bg-red-50/50 text-red-700 focus:border-red-400 focus:ring-1 focus:ring-red-200"
+              : "border-zinc-200 bg-white focus:border-primary/40 focus:ring-2 focus:ring-primary/15 shadow-sm"
+            } ${inputClassName}`}
           {...props}
           {...(register ? register(name) : {})}
         />
       </div>
       {error && (
-        <p className="text-[10px] font-semibold text-red-400 transition-all duration-150 animate-in fade-in slide-in-from-top-1">
+        <p className="text-[10px] font-semibold text-red-500 transition-all duration-150 animate-in fade-in slide-in-from-top-1">
           {error.message}
         </p>
       )}
